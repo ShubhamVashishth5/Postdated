@@ -1,0 +1,20 @@
+{
+  "name": "postdated",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "test:network": "npm run test:network -w @postdated/core",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @postdated/web",
+    "dev:web": "npm run dev -w @postdated/web",
+    "dev:worker": "npm run dev -w @postdated/worker"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
