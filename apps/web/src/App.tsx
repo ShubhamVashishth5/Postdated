@@ -1,10 +1,12 @@
 import { App as NativeApp } from "@capacitor/app";
 import { looksLikePostdated } from "@postdated/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { Security, Steps } from "./components/Explainer";
 import { LockView } from "./components/LockView";
 import { OpenView } from "./components/OpenView";
+import { Sheet } from "./components/Sheet";
 import { Site } from "./components/Site";
+import { IS_TOUCH } from "./lib/config";
 import { clearOutgoing, isNative, watchIncomingFiles } from "./lib/native";
 
 type Tab = "lock" | "open";
@@ -12,7 +14,14 @@ type Tab = "lock" | "open";
 const INTRO_SEEN = "postdated.introSeen";
 
 export function App() {
-  const [tab, setTab] = useState<Tab>(() => (location.hash === "#open" ? "open" : "lock"));
+  const [tab, setTabState] = useState<Tab>(() => (location.hash === "#open" ? "open" : "lock"));
+  // Slide between tabs (Open comes in from the right, Lock from the left), but not on first show.
+  const [switched, setSwitched] = useState(false);
+  const setTab = (next: Tab) => {
+    setSwitched(true);
+    setTabState(next);
+  };
+  const slide = switched ? (tab === "open" ? "from-right" : "from-left") : null;
   const [toOpen, setToOpen] = useState<File | null>(null);
   const [toLock, setToLock] = useState<File | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -59,8 +68,27 @@ export function App() {
     return () => void listener.then((l) => l.remove());
   }, []);
 
+  // Swipe left or right on a touch screen to switch between Lock and Open.
+  const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
+  const onTouchStart = (e: TouchEvent) => {
+    if (!(isNative || IS_TOUCH) || aboutOpen) return;
+    const t = e.touches[0]!;
+    swipe.current = { x: t.clientX, y: t.clientY, t: performance.now() };
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start) return;
+    const t = e.changedTouches[0]!;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && performance.now() - start.t < 600) {
+      setTab(dx < 0 ? "open" : "lock");
+    }
+  };
+
   const tool = (
-    <div className="tool">
+    <div className="tool" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <nav className="tabs" role="tablist" aria-label="Lock or open">
         <button type="button" role="tab" aria-selected={tab === "lock"} onClick={() => setTab("lock")}>
           Lock
@@ -72,7 +100,7 @@ export function App() {
 
       {notice && <p className="error notice">{notice}</p>}
 
-      <main>
+      <main key={tab} className={slide ? `slide-${slide}` : undefined}>
         {tab === "lock" ? (
           <LockView
             initialFile={toLock}
@@ -107,17 +135,20 @@ export function App() {
 
 function About({ onClose }: { onClose: () => void }) {
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label="How Postdated works" onClick={(e) => e.stopPropagation()}>
-        <h2>Send a file that opens later</h2>
-        <p className="sheet-lead">Pick a file and a date. Until then, nobody can open it. Not the person you send it to, and not us.</p>
-        <Steps />
-        <h2>How secure is it?</h2>
-        <Security />
+    <Sheet
+      label="How Postdated works"
+      onClose={onClose}
+      footer={
         <button type="button" className="primary" onClick={onClose}>
           Got it
         </button>
-      </div>
-    </div>
+      }
+    >
+      <h2>Send a file that opens later</h2>
+      <p className="sheet-lead">Pick a file and a date. Until then, nobody can open it. Not the person you send it to, and not us.</p>
+      <Steps />
+      <h2>How secure is it?</h2>
+      <Security />
+    </Sheet>
   );
 }
