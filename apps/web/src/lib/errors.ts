@@ -4,20 +4,20 @@ export function describeError(e: unknown): string {
   if (isPostdatedError(e)) {
     switch (e.code) {
       case "too-early":
-        return "It's not time yet.";
+        return "Not yet.";
       case "expired":
-        return "This file has expired. Its key was deleted, so it can't be opened anymore.";
+        return "This file has expired.";
       case "not-found":
-        return "This file's key is gone. It expired, the sender cancelled it, or it never existed.";
+        return "This file was cancelled or has expired.";
       case "damaged":
-        return "This file is damaged or was changed after it was locked.";
+        return "This file is damaged.";
       case "network":
-        return "Couldn't connect. Check your internet connection and try again.";
+        return "Couldn't connect. Try again.";
       case "unsupported":
       case "invalid-input":
         return e.message;
     }
   }
   console.error(e);
-  return "Something went wrong. Please try again.";
+  return "Something went wrong.";
 }

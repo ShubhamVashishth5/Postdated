@@ -3,8 +3,8 @@ import { useState } from "react";
 import { describeError } from "../lib/errors";
 import { formatWhen } from "../lib/format";
 import { removeMyLock, type MyLock } from "../lib/myLocks";
-import { isNative } from "../lib/native";
 
+/** Files with an expiry sent from here, so they can be cancelled. */
 export function MyLocks({ locks, onChange }: { locks: MyLock[]; onChange: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -12,7 +12,7 @@ export function MyLocks({ locks, onChange }: { locks: MyLock[]; onChange: () => 
   if (locks.length === 0) return null;
 
   async function cancel(lock: MyLock) {
-    if (!confirm(`Cancel ${lock.fileName}? Nobody will be able to open it, ever.`)) return;
+    if (!confirm(`Cancel ${lock.fileName}? Nobody will be able to open it.`)) return;
     setBusy(lock.lockId);
     setError(null);
     try {
@@ -28,18 +28,16 @@ export function MyLocks({ locks, onChange }: { locks: MyLock[]; onChange: () => 
   }
 
   return (
-    <section className="my-locks">
-      <h3>Sent from this {isNative ? "phone" : "browser"}</h3>
+    <section className="sent">
+      <h3>Sent</h3>
       <ul>
         {locks.map((lock) => (
           <li key={lock.lockId}>
             <div>
               <span className="file-name">{lock.fileName}</span>
-              <span className="muted">
-                Opens {formatWhen(Date.parse(lock.unlockAt))} · until {formatWhen(Date.parse(lock.expiresAt))}
-              </span>
+              <span className="meta">Opens {formatWhen(Date.parse(lock.unlockAt))}</span>
             </div>
-            <button type="button" className="quiet" disabled={busy === lock.lockId} onClick={() => cancel(lock)}>
+            <button type="button" className="text-button" disabled={busy === lock.lockId} onClick={() => cancel(lock)}>
               {busy === lock.lockId ? "Cancelling…" : "Cancel"}
             </button>
           </li>

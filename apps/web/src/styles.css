@@ -2,29 +2,31 @@
   --paper: #f7f4ee;
   --card: #fffdf9;
   --ink: #1d1b18;
-  --muted: #6d675e;
-  --line: #e2ddd3;
+  --muted: #7a746a;
+  --line: #e7e2d8;
   --accent: #b4321f;
   --accent-ink: #fff;
+  --accent-soft: #f6e4df;
   --error: #a3261a;
-  --radius: 10px;
   color-scheme: light dark;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.4;
   color: var(--ink);
   background: var(--paper);
+  -webkit-text-size-adjust: 100%;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #161514;
-    --card: #1e1d1b;
+    --card: #1f1e1c;
     --ink: #ece8e1;
-    --muted: #a39d93;
-    --line: #34312d;
+    --muted: #9c968c;
+    --line: #2f2d2a;
     --accent: #e06b55;
     --accent-ink: #1a0f0c;
+    --accent-soft: #3a221d;
     --error: #f08a7a;
   }
 }
@@ -33,366 +35,529 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  overscroll-behavior: none;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+[role="button"],
+.top,
+.tabs,
+.row > span:first-child {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The app shouldn't look like a scrolling web page. */
+.native,
+.native body {
+  scrollbar-width: none;
+}
+
+.native ::-webkit-scrollbar {
+  display: none;
 }
 
 a {
   color: inherit;
 }
 
-.page {
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 40px 20px 64px;
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 
-.masthead {
-  margin-bottom: 28px;
+button:disabled {
+  cursor: default;
+}
+
+/* Layout: header and tabs on top, content in the middle, actions at the bottom. */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  max-width: 440px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 8px 16px 16px;
+}
+
+main,
+.screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.screen {
+  gap: 12px;
+}
+
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 180px;
+}
+
+/* On a desktop screen the middle shouldn't stretch to fill a tall monitor. */
+@media (min-width: 600px) and (min-height: 700px) {
+  .app {
+    min-height: 0;
+    padding-top: 48px;
+  }
+
+  .stage {
+    flex: none;
+    height: 280px;
+  }
+}
+
+/* Header */
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  margin-bottom: 6px;
 }
 
 .wordmark {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 34px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.5px;
-  text-decoration: none;
+  letter-spacing: -0.3px;
 }
 
-.tagline {
-  margin: 4px 0 0;
+.about-button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
   color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
 }
+
+/* Lock / Open */
 
 .tabs {
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  margin-bottom: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--card);
+  padding: 3px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--line);
 }
 
 .tabs button {
   flex: 1;
-  padding: 8px 12px;
+  height: 36px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   background: transparent;
   color: var(--muted);
-  font: inherit;
-  cursor: pointer;
+  font-weight: 600;
 }
 
 .tabs button[aria-selected="true"] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 20px;
+/* Cards */
+
+.panel {
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: 16px;
   background: var(--card);
 }
 
-.drop {
+/* The big file area */
+
+.picker {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 28px 16px;
+  padding: 24px;
   border: 1.5px dashed var(--line);
-  border-radius: var(--radius);
+  border-radius: 20px;
+  background: var(--card);
   text-align: center;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.15s;
 }
 
-.drop:hover,
-.drop:focus-visible,
-.drop.over {
+.picker.has-file {
+  border-style: solid;
+}
+
+.picker:focus-visible,
+.picker.over {
   border-color: var(--accent);
   outline: none;
 }
 
-.drop.has-file {
-  border-style: solid;
+.picker-icon,
+.done-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
-.drop-name,
-.file-name {
+.picker-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.picker-label {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.picker-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 600;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.field > span:first-child,
-legend {
-  font-weight: 600;
-}
-
-input[type="datetime-local"] {
-  padding: 9px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
-  color: inherit;
-  font: inherit;
-}
-
-.modes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-legend {
-  margin-bottom: 6px;
-  padding: 0;
-}
-
-.mode {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.mode.selected {
-  border-color: var(--accent);
-}
-
-.mode input {
-  margin-top: 4px;
-  accent-color: var(--accent);
-}
-
-.mode > span {
-  display: flex;
-  flex-direction: column;
-}
-
-.mode .muted {
+.picker-hint,
+.picker-size {
+  color: var(--muted);
   font-size: 14px;
 }
 
-button.primary {
-  padding: 11px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-button.primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-button.quiet {
-  align-self: flex-start;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+.picker-change {
+  margin-top: 8px;
+  color: var(--accent);
   font-size: 14px;
-  cursor: pointer;
+  font-weight: 500;
 }
 
-button.link {
-  align-self: center;
-  padding: 0;
+/* Settings-style rows */
+
+.rows {
+  padding: 0 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.row > span:first-child {
+  font-weight: 500;
+}
+
+.row-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.row-text {
+  color: var(--muted);
+}
+
+.date-field {
+  position: relative;
+  display: inline-flex;
+}
+
+.date-text {
+  padding: 6px 0;
   border: 0;
   background: none;
-  color: var(--muted);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  color: var(--accent);
+  font-weight: 500;
 }
 
-.muted {
+/* The real input only supplies the picker. */
+.date-field input {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.never,
+.icon-button,
+.text-button {
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+}
+
+.never {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   color: var(--muted);
 }
 
-.small {
+/* Buttons */
+
+.primary,
+.secondary {
+  height: 52px;
+  padding: 0 18px;
+  border-radius: 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.primary {
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.primary:disabled {
+  opacity: 0.4;
+}
+
+.secondary {
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 10px;
+}
+
+.text-button {
+  align-self: center;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.text-button:disabled {
+  opacity: 0.5;
+}
+
+/* Small text */
+
+.meta,
+.hint {
+  margin: 0;
+  color: var(--muted);
   font-size: 14px;
 }
 
-.center {
+.hint {
   text-align: center;
 }
 
 .error {
   margin: 0;
   color: var(--error);
+  font-size: 15px;
+  text-align: center;
 }
 
-.eyebrow {
+.app > .error {
+  margin-bottom: 12px;
+}
+
+.file-name {
   margin: 0;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+/* Done / opened, in the middle area */
+
+.stage.done {
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  text-align: center;
 }
 
 .done h2 {
-  margin: -10px 0 0;
-  font-size: 20px;
-}
-
-.done p,
-.opened p {
   margin: 0;
+  font-size: 22px;
 }
 
-.summary {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-}
-
-.summary div {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-}
-
-.summary dt {
+.done .file-name {
   color: var(--muted);
+  font-weight: 500;
 }
 
-.summary dd {
-  margin: 0;
+.done-mark svg {
+  width: 28px;
+  height: 28px;
 }
+
+/* Countdown, just above where the Open button appears */
 
 .countdown {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 12px 0 4px;
+  padding: 8px 0 4px;
 }
 
 .clock {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 40px;
+  font-size: 48px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -1px;
+  line-height: 1.1;
 }
 
-.opened {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: center;
-  text-align: center;
-}
+/* Sent list */
 
-.opened .file-name {
-  font-size: 18px;
+.sent h3 {
+  margin: 4px 0 6px 4px;
+  color: var(--muted);
+  font-size: 13px;
   font-weight: 600;
 }
 
-.opened button {
-  margin-top: 8px;
-  align-self: stretch;
-}
-
-.turnstile {
-  min-height: 65px;
-}
-
-.my-locks {
-  margin-top: 20px;
-}
-
-.my-locks h3,
-.how h3 {
-  margin: 0 0 10px;
-  font-size: 15px;
-}
-
-.my-locks ul {
+.sent ul {
   margin: 0;
-  padding: 0;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
   list-style: none;
+}
+
+.sent li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+}
+
+.sent li + li {
   border-top: 1px solid var(--line);
 }
 
-.my-locks li {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.my-locks li > div {
+.sent li > div {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.my-locks .muted {
-  font-size: 13px;
+.sent .file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
 }
 
-.how {
-  margin-top: 40px;
+.sent .error {
+  margin-top: 8px;
 }
 
-.how dl {
-  margin: 0;
+/* How it works */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.35);
+  animation: fade 0.15s ease-out;
 }
 
-.how dt {
-  margin-top: 12px;
-  font-weight: 600;
-}
-
-.how dd {
-  margin: 2px 0 0;
-  color: var(--muted);
-}
-
-.footer {
-  margin-top: 40px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-.actions {
+.sheet {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  padding: 22px 20px 20px;
+  border-radius: 20px 20px 0 0;
+  background: var(--card);
+  animation: rise 0.2s ease-out;
 }
 
-.actions button.quiet,
-.opened button.quiet {
-  align-self: stretch;
-  padding: 10px 16px;
+@media (min-width: 600px) {
+  .sheet-backdrop {
+    align-items: center;
+  }
+
+  .sheet {
+    border-radius: 20px;
+  }
 }
 
-.notice {
-  margin: 0 0 12px;
+.sheet h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.sheet p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.sheet .secondary {
+  margin-top: 8px;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+  }
 }

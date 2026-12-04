@@ -99,7 +99,7 @@ Both modes share one lock flow and one open flow. They differ only at the step w
 
 ### Locking a file (sender)
 
-1. Pick a file, an unlock time and a mode. *Keys on server* also needs an expiry time.
+1. Pick a file and an unlock time. Setting an expiry picks *keys on server*; leaving it at "Never" picks *keys in file*.
 2. The app generates K, computes the drand round for the unlock time and wraps K with tlock: W = `timelockEncrypt(round, K)`.
 3. *Keys on server:* `POST /v1/locks` with W, round, unlock and expiry times, and a Turnstile token if enabled. The Worker returns `lockId` and `deleteToken`. *Keys in file:* W goes into the header instead.
 4. The app writes the header, encrypts the file in chunks and offers `filename.postdated` for download. In server mode the browser remembers the delete token so the sender can cancel the lock later.
@@ -179,9 +179,9 @@ Four phases, each finished by a test you can run.
 
 ### Phase 3: Web app (`apps/web`) — built, not deployed
 
-- [x] Lock screen: file picker, mode choice, date and time pickers with the time zone shown, delete tokens remembered in the browser with a Cancel button
+- [x] Lock screen: file picker, "Opens" and "Expires" rows (setting an expiry is what puts the key on the server; "Never" keeps it in the file), a Sent list with Cancel
 - [x] Open screen: drop zone, countdown that opens the file by itself, clear errors for too early, expired, revoked and damaged
-- [x] A short section that explains in plain words what is and isn't guaranteed
+- [x] A small "?" sheet with four plain lines on what is and isn't guaranteed
 - [x] Vercel config with a strict Content Security Policy
 - [x] Browser end-to-end test in headless Edge: both modes locked through the UI, refused before unlock, opened after, bytes identical
 - [ ] Deploy to Vercel and point it at the deployed Worker

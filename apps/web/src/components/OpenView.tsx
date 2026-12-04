@@ -11,10 +11,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TRUSTED_API_ORIGINS } from "../lib/config";
 import { describeError } from "../lib/errors";
-import { formatBytes, formatCountdown, formatWhen, timeZone } from "../lib/format";
+import { formatBytes, formatCountdown, formatWhen } from "../lib/format";
 import { isNative } from "../lib/native";
 import { saveFile, shareFile } from "../lib/save";
 import { DropZone } from "./DropZone";
+import { CheckIcon } from "./Icons";
 
 type State =
   | { kind: "empty" }
@@ -31,8 +32,8 @@ export function OpenView({ initialFile }: { initialFile: File | null }) {
   const [file, setFile] = useState<File | null>(initialFile);
   const [header, setHeader] = useState<Header | null>(null);
   const [state, setState] = useState<State>({ kind: "empty" });
+  const [note, setNote] = useState<string | null>(null);
   const current = useRef<File | null>(null);
-  const [savedNote, setSavedNote] = useState<string | null>(null);
   const now = useNow(state.kind === "waiting");
 
   useEffect(() => setFile(initialFile), [initialFile]);
@@ -40,7 +41,7 @@ export function OpenView({ initialFile }: { initialFile: File | null }) {
   useEffect(() => {
     current.current = file;
     setHeader(null);
-    setSavedNote(null);
+    setNote(null);
     if (!file) {
       setState({ kind: "empty" });
       return;
@@ -72,118 +73,103 @@ export function OpenView({ initialFile }: { initialFile: File | null }) {
         }
         return;
       }
-      const retry = isPostdatedError(e, "network");
-      setState({ kind: "error", message: describeError(e), retry });
+      setState({ kind: "error", message: describeError(e), retry: isPostdatedError(e, "network") });
     }
   }, []);
 
-  // Open automatically when the countdown runs out.
+  // Open by itself when the countdown runs out.
   useEffect(() => {
     if (state.kind === "waiting" && now >= state.until && file) attempt(file);
   }, [now, state, file, attempt]);
 
+  async function act(action: () => Promise<boolean>, done: string) {
+    setNote(null);
+    try {
+      if (await action()) setNote(done);
+    } catch (e) {
+      setNote(describeError(e));
+    }
+  }
+
+  if (state.kind === "opened") {
+    const name = state.meta.name || "file";
+    return (
+      <div className="screen">
+        <div className="stage done opened">
+          <span className="done-mark">
+            <CheckIcon />
+          </span>
+          <h2>Opened</h2>
+          <p className="file-name">{name}</p>
+          <p className="meta">{formatBytes(state.meta.size)}</p>
+        </div>
+        <div className="buttons">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => act(() => saveFile(state.blob, name, state.meta.type), "Saved")}
+          >
+            {isNative ? "Save" : "Download"}
+          </button>
+          {isNative && (
+            <button type="button" className="secondary" onClick={() => act(() => shareFile(state.blob, name, "Open with"), "")}>
+              Open in…
+            </button>
+          )}
+        </div>
+        {note && <p className="hint">{note}</p>}
+        <button type="button" className="text-button" onClick={() => setFile(null)}>
+          Open another file
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <section className="card">
-      <DropZone
-        file={file}
-        onFile={setFile}
-        label="Choose a .postdated file"
-        hint={isNative ? "or open one with Postdated from your files or chats" : "or drop it here"}
-        accept={isNative ? undefined : FILE_EXTENSION}
-      />
+    <div className="screen">
+      <div className="stage">
+        <DropZone
+          file={file}
+          onFile={setFile}
+          placeholder="Choose a .postdated file"
+          hint={isNative ? "or open one with Postdated" : "or drop it here"}
+          accept={isNative ? undefined : FILE_EXTENSION}
+        />
+      </div>
 
-      {header && <HeaderSummary header={header} />}
+      {header && (
+        <div className="rows panel">
+          <div className="row">
+            <span>Opens</span>
+            <span className="row-text">{formatWhen(roundTime(header.round))}</span>
+          </div>
+          <div className="row">
+            <span>Expires</span>
+            <span className="row-text">{header.mode === "server" ? formatWhen(Date.parse(header.expiresAt)) : "Never"}</span>
+          </div>
+        </div>
+      )}
 
-      {state.kind === "ready" && file && (
-        <button type="button" className="primary" onClick={() => attempt(file)}>
-          Open file
+      {state.kind === "error" && <p className="error">{state.message}</p>}
+      {state.kind === "error" && state.retry && file && (
+        <button type="button" className="secondary" onClick={() => attempt(file)}>
+          Try again
         </button>
       )}
 
       {state.kind === "waiting" && (
         <div className="countdown" aria-live="polite">
-          <span className="muted small">Opens in</span>
           <span className="clock">{formatCountdown(state.until - now)}</span>
-          <span className="muted small">Keep this page open and it will open on its own.</span>
+          <span className="hint">until it opens</span>
         </div>
       )}
 
-      {state.kind === "opening" && <p className="center muted">Checking the time with drand and unlocking…</p>}
-
-      {state.kind === "opened" && (
-        <div className="opened">
-          <p className="eyebrow">Opened</p>
-          <p className="file-name">{state.meta.name || "file"}</p>
-          <p className="muted small">{formatBytes(state.meta.size)}</p>
-          <button
-            type="button"
-            className="primary"
-            onClick={async () => {
-              setSavedNote(null);
-              try {
-                if (await saveFile(state.blob, state.meta.name || "file", state.meta.type)) setSavedNote("Saved.");
-              } catch (e) {
-                setSavedNote(describeError(e));
-              }
-            }}
-          >
-            {isNative ? "Save to device" : "Save file"}
-          </button>
-          {isNative && (
-            <button
-              type="button"
-              className="quiet"
-              onClick={async () => {
-                try {
-                  await shareFile(state.blob, state.meta.name || "file", "Open with");
-                } catch (e) {
-                  setSavedNote(describeError(e));
-                }
-              }}
-            >
-              Open in another app
-            </button>
-          )}
-          {savedNote && <p className="muted small">{savedNote}</p>}
-        </div>
+      {(state.kind === "ready" || state.kind === "opening") && file && (
+        <button type="button" className="primary" disabled={state.kind === "opening"} onClick={() => attempt(file)}>
+          {state.kind === "opening" ? "Opening…" : "Open"}
+        </button>
       )}
-
-      {state.kind === "error" && (
-        <>
-          <p className="error">{state.message}</p>
-          {state.retry && file && (
-            <button type="button" className="quiet" onClick={() => attempt(file)}>
-              Try again
-            </button>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-function HeaderSummary({ header }: { header: Header }) {
-  const opensAt = roundTime(header.round);
-  return (
-    <dl className="summary">
-      <div>
-        <dt>Opens</dt>
-        <dd>
-          {formatWhen(opensAt)} <span className="muted">({timeZone()})</span>
-        </dd>
-      </div>
-      {header.mode === "server" ? (
-        <div>
-          <dt>Until</dt>
-          <dd>{formatWhen(Date.parse(header.expiresAt))}</dd>
-        </div>
-      ) : (
-        <div>
-          <dt>Until</dt>
-          <dd>No expiry. The key is inside the file.</dd>
-        </div>
-      )}
-    </dl>
+    </div>
   );
 }
 

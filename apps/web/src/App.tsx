@@ -1,6 +1,6 @@
 import { App as NativeApp } from "@capacitor/app";
 import { looksLikePostdated } from "@postdated/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LockView } from "./components/LockView";
 import { OpenView } from "./components/OpenView";
 import { clearOutgoing, isNative, watchIncomingFiles } from "./lib/native";
@@ -12,6 +12,7 @@ export function App() {
   const [toOpen, setToOpen] = useState<File | null>(null);
   const [toLock, setToLock] = useState<File | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   useEffect(() => {
     history.replaceState(null, "", tab === "open" ? "#open" : location.pathname + location.search);
@@ -23,6 +24,7 @@ export function App() {
     return watchIncomingFiles(
       async (file) => {
         setNotice(null);
+        setAboutOpen(false);
         if (await looksLikePostdated(file)) {
           setToOpen(file);
           setTab("open");
@@ -31,39 +33,42 @@ export function App() {
           setTab("lock");
         }
       },
-      () => setNotice("Couldn't read the file that was shared with Postdated."),
+      () => setNotice("Couldn't read that file."),
     );
   }, []);
 
-  // Android back button: from "Open" go back to "Lock", otherwise leave the app.
+  // Android back button: close the sheet, then go back to Lock, then leave.
+  const back = useRef(() => {});
+  back.current = () => {
+    if (aboutOpen) setAboutOpen(false);
+    else if (tab === "open") setTab("lock");
+    else void NativeApp.exitApp();
+  };
   useEffect(() => {
     if (!isNative) return;
-    const listener = NativeApp.addListener("backButton", () => {
-      if (tab === "open") setTab("lock");
-      else void NativeApp.exitApp();
-    });
+    const listener = NativeApp.addListener("backButton", () => back.current());
     return () => void listener.then((l) => l.remove());
-  }, [tab]);
+  }, []);
 
   return (
-    <div className="page">
-      <header className="masthead">
-        <a className="wordmark" href="./">
-          Postdated
-        </a>
-        <p className="tagline">Send a file that can't be opened before its date.</p>
+    <div className="app">
+      <header className="top">
+        <span className="wordmark">Postdated</span>
+        <button type="button" className="about-button" aria-label="How it works" onClick={() => setAboutOpen(true)}>
+          ?
+        </button>
       </header>
 
       <nav className="tabs" role="tablist" aria-label="Lock or open">
         <button type="button" role="tab" aria-selected={tab === "lock"} onClick={() => setTab("lock")}>
-          Lock a file
+          Lock
         </button>
         <button type="button" role="tab" aria-selected={tab === "open"} onClick={() => setTab("open")}>
-          Open a file
+          Open
         </button>
       </nav>
 
-      {notice && <p className="error notice">{notice}</p>}
+      {notice && <p className="error">{notice}</p>}
 
       <main>
         {tab === "lock" ? (
@@ -79,42 +84,27 @@ export function App() {
         )}
       </main>
 
-      <HowItWorks />
-
-      <footer className="footer muted small">
-        Files are encrypted on your device. The unlock time is enforced by{" "}
-        <a href="https://drand.love" target="_blank" rel="noreferrer">
-          drand
-        </a>
-        .
-      </footer>
+      {aboutOpen && <About onClose={() => setAboutOpen(false)} />}
     </div>
   );
 }
 
-function HowItWorks() {
+function About({ onClose }: { onClose: () => void }) {
   return (
-    <section className="how">
-      <h3>What Postdated promises</h3>
-      <dl>
-        <dt>Nobody can open it early.</dt>
-        <dd>
-          Not the recipient, and not us. The file's key is locked to a moment in time using drand, a public clock run by
-          independent organisations in the League of Entropy. The key that opens it doesn't exist until that moment.
-        </dd>
-        <dt>We never see your file.</dt>
-        <dd>
-          Encryption happens on your device. Your file never touches our server. At most, the server holds the time-locked
-          key.
-        </dd>
-        <dt>Expiry is a promise from our server.</dt>
-        <dd>
-          If the key lives on our server, we hand it out only between the two times and delete it at expiry. That part
-          relies on us. Anyone who opened the file in time may have kept a copy.
-        </dd>
-        <dt>Whoever has the file can open it.</dt>
-        <dd>Once it unlocks, the file is all anyone needs. Send it the way you'd send a password.</dd>
-      </dl>
-    </section>
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="How it works" onClick={(e) => e.stopPropagation()}>
+        <h2>How it works</h2>
+        <p>Nobody can open a locked file before its time. Not the person you send it to, and not us.</p>
+        <p>
+          The time comes from <a href="https://drand.love" target="_blank" rel="noreferrer">drand</a>, a public clock run
+          by a group of universities and companies.
+        </p>
+        <p>If you set an expiry, our server keeps the key and deletes it when time's up. Without one, no server is involved.</p>
+        <p>Anyone with the file can open it once it unlocks.</p>
+        <button type="button" className="secondary" onClick={onClose}>
+          Got it
+        </button>
+      </div>
+    </div>
   );
 }
