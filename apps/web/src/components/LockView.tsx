@@ -7,12 +7,13 @@ import {
   streamToBlob,
   type Header,
 } from "@postdated/core";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { API_URL, MAX_FILE_BYTES, TURNSTILE_SITE_KEY } from "../lib/config";
 import { describeError } from "../lib/errors";
 import { defaultUnlock, formatBytes, formatWhen, fromLocalInput, timeZone, toLocalInput } from "../lib/format";
 import { addMyLock, loadMyLocks } from "../lib/myLocks";
-import { saveBlob } from "../lib/save";
+import { isNative } from "../lib/native";
+import { saveFile, shareFile } from "../lib/save";
 import { DropZone } from "./DropZone";
 import { MyLocks } from "./MyLocks";
 import { Turnstile } from "./Turnstile";
@@ -25,7 +26,13 @@ type State =
   | { kind: "working" }
   | { kind: "done"; blob: Blob; fileName: string; header: Header; deleteToken?: string };
 
-export function LockView({ onOpenInstead }: { onOpenInstead: (file: File) => void }) {
+interface Props {
+  /** A file handed to the app from outside (Android share sheet). */
+  initialFile: File | null;
+  onOpenInstead: (file: File) => void;
+}
+
+export function LockView({ initialFile, onOpenInstead }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<Mode>("server");
   const [unlockInput, setUnlockInput] = useState(() => toLocalInput(defaultUnlock()));
@@ -35,6 +42,14 @@ export function LockView({ onOpenInstead }: { onOpenInstead: (file: File) => voi
   const [state, setState] = useState<State>({ kind: "form" });
   const [error, setError] = useState<string | null>(null);
   const [myLocks, setMyLocks] = useState(() => loadMyLocks());
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialFile) return;
+    setFile(initialFile);
+    setError(null);
+    setState({ kind: "form" });
+  }, [initialFile]);
 
   const unlockAt = fromLocalInput(unlockInput);
   const expiresAt = fromLocalInput(expiryInput);
@@ -109,7 +124,17 @@ export function LockView({ onOpenInstead }: { onOpenInstead: (file: File) => voi
 
   function reset() {
     setFile(null);
+    setSavedNote(null);
     setState({ kind: "form" });
+  }
+
+  async function fileAction(action: () => Promise<boolean>, done: string) {
+    setSavedNote(null);
+    try {
+      if (await action()) setSavedNote(done);
+    } catch (err) {
+      setSavedNote(describeError(err));
+    }
   }
 
   if (state.kind === "done") {
@@ -131,15 +156,37 @@ export function LockView({ onOpenInstead }: { onOpenInstead: (file: File) => voi
               <>. The key is inside the file, so it never expires.</>
             )}
           </p>
-          <button type="button" className="primary" onClick={() => saveBlob(blob, fileName)}>
-            Download {formatBytes(blob.size)}
-          </button>
+          {isNative ? (
+            <div className="actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => fileAction(() => shareFile(blob, fileName, `Send ${fileName}`), "Shared.")}
+              >
+                Send…
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => fileAction(() => saveFile(blob, fileName, "application/octet-stream"), "Saved.")}
+              >
+                Save to device
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="primary" onClick={() => saveFile(blob, fileName)}>
+              Download {formatBytes(blob.size)}
+            </button>
+          )}
+          {savedNote && <p className="muted small">{savedNote}</p>}
           <p className="muted small">
             Send this file to the recipient any way you like: email, chat, a USB stick. Anyone who has it can open it once
             it unlocks, so share it like you'd share a password.
           </p>
           {state.deleteToken && (
-            <p className="muted small">This browser remembers the lock, so you can cancel it below until it expires.</p>
+            <p className="muted small">
+              This {isNative ? "phone" : "browser"} remembers the lock, so you can cancel it below until it expires.
+            </p>
           )}
           <button type="button" className="link" onClick={reset}>
             Lock another file
@@ -154,7 +201,12 @@ export function LockView({ onOpenInstead }: { onOpenInstead: (file: File) => voi
   return (
     <>
       <form className="card" onSubmit={submit}>
-        <DropZone file={file} onFile={chooseFile} label="Choose a file to lock" hint="or drop it here" />
+        <DropZone
+          file={file}
+          onFile={chooseFile}
+          label="Choose a file to lock"
+          hint={isNative ? "or share one to Postdated from any app" : "or drop it here"}
+        />
 
         <label className="field">
           <span>Opens on</span>

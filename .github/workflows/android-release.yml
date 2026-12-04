@@ -1,0 +1,125 @@
+name: Android release
+
+# Push a tag like v1.2.3, or run it by hand from the Actions tab.
+# Builds a signed APK and App Bundle and publishes them as a GitHub release.
+#
+# Needs repository secrets (see README, "Android releases"):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# and the repository variable POSTDATED_API_URL (the deployed Worker).
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like 1.2.3 (tags the current commit as v1.2.3)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: ${{ vars.POSTDATED_API_URL }}
+      VITE_TRUSTED_APIS: ${{ vars.POSTDATED_TRUSTED_APIS }}
+      VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Work out the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="${INPUT_VERSION#v}"; fi
+          if ! [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::The version must look like 1.2.3 (got '$VERSION')"; exit 1
+          fi
+          MAJOR=${BASH_REMATCH[1]}; MINOR=${BASH_REMATCH[2]}; PATCH=${BASH_REMATCH[3]}
+          if [ "$MINOR" -gt 99 ] || [ "$PATCH" -gt 99 ]; then
+            echo "::error::Minor and patch numbers must be below 100"; exit 1
+          fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$((MAJOR * 10000 + MINOR * 100 + PATCH))" >> "$GITHUB_OUTPUT"
+
+      - name: Check signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. See README, 'Android releases'."; exit 1
+          fi
+          if [ -z "$VITE_API_URL" ]; then
+            echo "::warning::The POSTDATED_API_URL variable is not set, so this build can only lock files with the key inside the file."
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build -w @postdated/web
+      - run: npx cap sync android
+        working-directory: apps/web
+
+      - name: Build signed APK and App Bundle
+        working-directory: apps/web/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          POSTDATED_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          POSTDATED_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          POSTDATED_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          export POSTDATED_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$POSTDATED_KEYSTORE_PATH"
+          ./gradlew --no-daemon assembleRelease bundleRelease -PappVersionName="$VERSION_NAME" -PappVersionCode="$VERSION_CODE"
+          rm -f "$POSTDATED_KEYSTORE_PATH"
+
+      - name: Collect and verify
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          mkdir -p dist
+          cp apps/web/android/app/build/outputs/apk/release/app-release.apk "dist/postdated-$VERSION.apk"
+          cp apps/web/android/app/build/outputs/bundle/release/app-release.aab "dist/postdated-$VERSION.aab"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs "dist/postdated-$VERSION.apk"
+          (cd dist && sha256sum * > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: postdated-android-${{ steps.version.outputs.name }}
+          path: dist/
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --title "Postdated $VERSION" \
+            --target "$GITHUB_SHA" \
+            --generate-notes

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { formatBytes } from "../lib/format";
+import { isNative } from "../lib/native";
 
 interface Props {
   file: File | null;
@@ -52,7 +53,7 @@ export function DropZone({ file, onFile, label, hint, accept }: Props) {
       {file ? (
         <>
           <strong className="drop-name">{file.name}</strong>
-          <span className="muted">{formatBytes(file.size)} · click to change</span>
+          <span className="muted">{formatBytes(file.size)} · {isNative ? "tap" : "click"} to change</span>
         </>
       ) : (
         <>

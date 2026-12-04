@@ -3,6 +3,7 @@ import { useState } from "react";
 import { describeError } from "../lib/errors";
 import { formatWhen } from "../lib/format";
 import { removeMyLock, type MyLock } from "../lib/myLocks";
+import { isNative } from "../lib/native";
 
 export function MyLocks({ locks, onChange }: { locks: MyLock[]; onChange: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -28,7 +29,7 @@ export function MyLocks({ locks, onChange }: { locks: MyLock[]; onChange: () => 
 
   return (
     <section className="my-locks">
-      <h3>Sent from this browser</h3>
+      <h3>Sent from this {isNative ? "phone" : "browser"}</h3>
       <ul>
         {locks.map((lock) => (
           <li key={lock.lockId}>

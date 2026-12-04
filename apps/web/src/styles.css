@@ -380,3 +380,19 @@ button.link {
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.actions button.quiet,
+.opened button.quiet {
+  align-self: stretch;
+  padding: 10px 16px;
+}
+
+.notice {
+  margin: 0 0 12px;
+}

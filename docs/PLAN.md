@@ -55,7 +55,7 @@ Repo layout (npm workspaces):
 ```
 postdated/
   packages/core/   .postdated format, chunked AES-GCM, tlock wrap/unwrap, round math, API client
-  apps/web/        Vite SPA (Vercel); Capacitor android/ project comes in phase 4
+  apps/web/        Vite SPA (Vercel) + Capacitor android/ project
   apps/worker/     Cloudflare Worker, D1 migrations, cleanup cron
 ```
 
@@ -151,9 +151,10 @@ The Android app is the web build packaged with Capacitor. The UI and crypto run 
 
 - **Setup:** `npx cap add android` inside `apps/web`. Each release runs `vite build` and then `npx cap sync`.
 - **WebCrypto:** Capacitor serves the app from `https://localhost`, which counts as a secure context, so `crypto.subtle` works in the WebView.
-- **Opening files:** an intent filter for `.postdated` files plus a small custom Kotlin plugin (about 50 lines). The plugin hands the opened file's URI to the web layer, which gives the app an "Open with Postdated" entry.
-- **Big files:** the Capacitor bridge passes data as base64, which is slow for large blobs. The plugin reads and writes in 1 MiB slices, matching the cipher chunks. Suggested v1 cap: 500 MB, tested on a low-end phone.
-- **Saving and sharing:** `@capacitor/filesystem` saves decrypted files and `@capacitor/share` sends `.postdated` files to other apps. The web app's `<a download>` doesn't work inside the WebView, so `apps/web/src/lib/save.ts` gets a native branch.
+- **Receiving files:** intent filters for `ACTION_VIEW` (`.postdated`, `application/x-postdated` and `application/octet-stream`, which chat and mail apps use for unknown files) and `ACTION_SEND` (any file). A small Java plugin, `PostdatedFilesPlugin`, holds the incoming URI until the web layer takes it. The web layer checks the magic bytes: a `.postdated` goes to the Open screen, anything else to the Lock screen.
+- **Reading files:** the WebView fetches the content URI through Capacitor's local server (`convertFileSrc`), so incoming files are streamed, not base64-encoded across the bridge.
+- **Saving and sharing:** outgoing files are written to the app cache with `@capacitor/filesystem`, then either saved through the system "Save as" screen (`ACTION_CREATE_DOCUMENT`, in the plugin) or sent with `@capacitor/share`.
+- **Debug only:** a network security config lets debug builds reach a local API over plain http on `localhost` (`adb reverse tcp:8787 tcp:8787`). Release builds are https-only.
 - **Nice to have:** `@capacitor/local-notifications` reminds the recipient when a received file unlocks.
 
 ## Implementation plan
@@ -186,13 +187,16 @@ Four phases, each finished by a test you can run.
 - [ ] Deploy to Vercel and point it at the deployed Worker
 - [ ] Later: stream large files to disk with the File System Access API instead of holding them in memory (v1 cap: 2 GB)
 
-### Phase 4: Android (Capacitor)
+### Phase 4: Android (Capacitor) — done
 
-- [ ] Capacitor project, icon, `.postdated` intent filter and the file plugin
-- [ ] Save and share, plus a large-file test on a low-end phone
-- [ ] Signed release APK (Play Store optional)
-
-Done when a `.postdated` file made on the web opens through "Open with" on the phone, and the reverse also works.
+- [x] Capacitor 9 project (`app.postdated`), icon and splash, intent filters and the file plugin
+- [x] Save through "Save as", send through the share sheet, receive from "Open with" and the share sheet
+- [x] Tested on an Android 16 emulator: picked a file with the system picker, locked it (key on the local Worker), saved it, opened it from the Files app with "Open with", watched the countdown open it, saved the decrypted copy (identical bytes); shared a file into the app, locked it with the key inside, reopened it with the in-app picker
+- [x] Release build (R8-minified, signed) installed and opened a file
+- [x] GitHub Actions: CI with a debug APK artifact; tagged releases build a signed APK + AAB and publish a GitHub release
+- [ ] Add the signing secrets and cut the first release
+- [ ] Large-file test on a low-end phone (incoming files are read whole into memory; suggested cap 500 MB)
+- [ ] Play Store listing (optional)
 
 ## Limitations and later ideas
 

@@ -24,6 +24,7 @@ export {
   FILE_EXTENSION,
   MIME_TYPE,
   isApiUrl,
+  looksLikePostdated,
   readHeader,
   type EmbeddedHeader,
   type Header,

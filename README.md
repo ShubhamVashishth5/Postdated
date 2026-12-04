@@ -38,6 +38,27 @@ npm run dev -w @postdated/worker
 npm run dev -w @postdated/web
 ```
 
+## Android app
+
+The Android app is the web app packaged with [Capacitor](https://capacitorjs.com), plus a small native plugin
+(`apps/web/android/app/src/main/java/app/postdated/PostdatedFilesPlugin.java`) that:
+
+- receives files: "Open with Postdated" for `.postdated` files, and the share sheet for any file
+  (a `.postdated` opens; anything else goes to the Lock screen),
+- saves files through Android's "Save as" screen. Sending uses the system share sheet.
+
+Needs JDK 21 and the Android SDK (Android Studio installs both). With an emulator or phone connected:
+
+```sh
+npm run android:run -w @postdated/web      # build, sync and install a debug build
+```
+
+To use a local API from the emulator, run the Worker (see above) and forward its port:
+`adb reverse tcp:8787 tcp:8787`. Debug builds may talk plain http to `localhost`; release builds only use https.
+
+Regenerate the icon and splash screens after changing `apps/web/scripts/make-app-assets.mjs`:
+`npm run assets -w @postdated/web`.
+
 ## Deploy
 
 ### API (Cloudflare Worker)
@@ -71,6 +92,39 @@ git diff --quiet HEAD^ HEAD -- . ../../packages/core
 `apps/web/vercel.json` sets a strict Content Security Policy. It allows `https://*.workers.dev` for the API; if you put the Worker on a custom domain, add it to `connect-src`.
 
 The build prints a warning that `crypto` was externalized for tlock-js. It's harmless: that code path only runs when `window.crypto` is missing.
+
+### Android releases (GitHub Actions)
+
+`.github/workflows/android-release.yml` builds a signed APK and App Bundle and publishes them as a GitHub release.
+Start it by pushing a tag, or from **Actions → Android release → Run workflow**:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+`versionName` comes from the tag; `versionCode` is `major*10000 + minor*100 + patch`.
+
+One-time setup: create an upload key and store it as repository secrets. Keep the keystore and its passwords
+somewhere safe outside the repo; you need the same key for every update.
+
+```sh
+keytool -genkeypair -v -keystore postdated-release.keystore -alias postdated -keyalg RSA -keysize 4096 -validity 10000
+
+# macOS/Linux
+base64 -w0 postdated-release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
+# Windows PowerShell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("postdated-release.keystore")) | gh secret set ANDROID_KEYSTORE_BASE64
+
+gh secret set ANDROID_KEYSTORE_PASSWORD
+gh secret set ANDROID_KEY_PASSWORD
+gh secret set ANDROID_KEY_ALIAS --body postdated
+gh variable set POSTDATED_API_URL --body https://postdated-api.<your-subdomain>.workers.dev
+```
+
+Without `POSTDATED_API_URL` the build still works, but the app can only lock files with the key inside the file.
+
+`.github/workflows/ci.yml` runs typecheck, tests and the web build on every push and pull request, and builds a
+debug APK you can download from the run's artifacts.
 
 ## License
 

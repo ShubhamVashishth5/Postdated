@@ -1,15 +1,48 @@
+import { App as NativeApp } from "@capacitor/app";
+import { looksLikePostdated } from "@postdated/core";
 import { useEffect, useState } from "react";
 import { LockView } from "./components/LockView";
 import { OpenView } from "./components/OpenView";
+import { clearOutgoing, isNative, watchIncomingFiles } from "./lib/native";
 
 type Tab = "lock" | "open";
 
 export function App() {
   const [tab, setTab] = useState<Tab>(() => (location.hash === "#open" ? "open" : "lock"));
-  const [incoming, setIncoming] = useState<File | null>(null);
+  const [toOpen, setToOpen] = useState<File | null>(null);
+  const [toLock, setToLock] = useState<File | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     history.replaceState(null, "", tab === "open" ? "#open" : location.pathname + location.search);
+  }, [tab]);
+
+  // Android: files opened with or shared to the app.
+  useEffect(() => {
+    void clearOutgoing();
+    return watchIncomingFiles(
+      async (file) => {
+        setNotice(null);
+        if (await looksLikePostdated(file)) {
+          setToOpen(file);
+          setTab("open");
+        } else {
+          setToLock(file);
+          setTab("lock");
+        }
+      },
+      () => setNotice("Couldn't read the file that was shared with Postdated."),
+    );
+  }, []);
+
+  // Android back button: from "Open" go back to "Lock", otherwise leave the app.
+  useEffect(() => {
+    if (!isNative) return;
+    const listener = NativeApp.addListener("backButton", () => {
+      if (tab === "open") setTab("lock");
+      else void NativeApp.exitApp();
+    });
+    return () => void listener.then((l) => l.remove());
   }, [tab]);
 
   return (
@@ -30,16 +63,19 @@ export function App() {
         </button>
       </nav>
 
+      {notice && <p className="error notice">{notice}</p>}
+
       <main>
         {tab === "lock" ? (
           <LockView
+            initialFile={toLock}
             onOpenInstead={(file) => {
-              setIncoming(file);
+              setToOpen(file);
               setTab("open");
             }}
           />
         ) : (
-          <OpenView initialFile={incoming} />
+          <OpenView initialFile={toOpen} />
         )}
       </main>
 
@@ -68,7 +104,7 @@ function HowItWorks() {
         </dd>
         <dt>We never see your file.</dt>
         <dd>
-          Encryption happens in your browser. Your file never touches our server. At most, the server holds the time-locked
+          Encryption happens on your device. Your file never touches our server. At most, the server holds the time-locked
           key.
         </dd>
         <dt>Expiry is a promise from our server.</dt>

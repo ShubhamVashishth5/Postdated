@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeHeader, readHeader, validateHeader, type Header } from "../src/format";
+import { encodeHeader, looksLikePostdated, readHeader, validateHeader, type Header } from "../src/format";
 import { QUICKNET } from "../src/round";
 import { errorCode } from "./helpers";
 
@@ -36,6 +36,12 @@ describe("header", () => {
       expect(parsed.headerBytes).toEqual(bytes);
       expect(parsed.bodyOffset).toBe(bytes.length);
     }
+  });
+
+  it("recognises the magic bytes", async () => {
+    expect(await looksLikePostdated(new Blob([encodeHeader(embedded)]))).toBe(true);
+    expect(await looksLikePostdated(new Blob(["PDT1"]))).toBe(false);
+    expect(await looksLikePostdated(new Blob(["%PDF-1.7 not ours"]))).toBe(false);
   });
 
   it("rejects files that aren't .postdated", async () => {

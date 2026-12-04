@@ -89,6 +89,13 @@ export async function readHeader(file: Blob): Promise<ParsedHeader> {
   };
 }
 
+/** Cheap check of the magic bytes; doesn't validate the header. */
+export async function looksLikePostdated(file: Blob): Promise<boolean> {
+  if (file.size < PREAMBLE_BYTES) return false;
+  const head = new Uint8Array(await file.slice(0, MAGIC.length).arrayBuffer());
+  return MAGIC.every((b, i) => head[i] === b);
+}
+
 export function validateHeader(value: unknown): Header {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw damaged("Header is not an object");
   const h = value as Record<string, unknown>;
