@@ -157,9 +157,23 @@ export async function cleanup(deps: Pick<Deps, "store" | "now">): Promise<number
 const goneOrMissing = () =>
   error(404, "not-found", "This file's key isn't here. It expired, was revoked, or never existed.");
 
+/**
+ * An allowed origin is "*", an exact origin, or a pattern where "*" stands for
+ * part of one hostname label, e.g. "https://myapp*.vercel.app" for every Vercel
+ * deployment URL of a project. "*" never matches a dot.
+ */
+export function originAllowed(origin: string, allowed: string[]): boolean {
+  return allowed.some((pattern) => {
+    if (pattern === "*" || pattern === origin) return true;
+    if (!pattern.includes("*")) return false;
+    const escaped = pattern.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return new RegExp(`^${escaped.join("[a-z0-9-]*")}$`).test(origin);
+  });
+}
+
 function corsHeaders(origin: string | null, allowed: string[]): Record<string, string> {
   const headers: Record<string, string> = { vary: "Origin" };
-  if (origin && (allowed.includes("*") || allowed.includes(origin))) {
+  if (origin && originAllowed(origin, allowed)) {
     headers["access-control-allow-origin"] = origin;
     headers["access-control-allow-methods"] = "GET, POST, DELETE, OPTIONS";
     headers["access-control-allow-headers"] = "content-type, authorization";

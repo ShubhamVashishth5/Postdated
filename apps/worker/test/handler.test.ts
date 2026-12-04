@@ -1,7 +1,7 @@
 import { createLock, open, roundForUnlock, roundTime, seal, streamToBlob, type CreateLockRequest } from "@postdated/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeTimelock, readAll } from "../../../packages/core/test/helpers";
-import { cleanup, handle, type Deps } from "../src/handler";
+import { cleanup, handle, originAllowed, type Deps } from "../src/handler";
 import { MemoryLockStore } from "../src/store";
 
 const API = "https://api.test";
@@ -175,6 +175,28 @@ describe("CORS", () => {
     expect(ok.headers.get("access-control-allow-methods")).toContain("DELETE");
     const other = await preflight("https://evil.test");
     expect(other.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("supports a wildcard inside one hostname label", () => {
+    const allowed = ["https://web-liart-two*.vercel.app", "https://localhost"];
+    for (const ok of [
+      "https://web-liart-two.vercel.app",
+      "https://web-liart-two-e7gghwcnk2.vercel.app",
+      "https://web-liart-two-git-master-team.vercel.app",
+      "https://localhost",
+    ]) {
+      expect(originAllowed(ok, allowed), ok).toBe(true);
+    }
+    for (const bad of [
+      "https://other.vercel.app",
+      "https://web-liart-two.evil.com",
+      "https://web-liart-two.x.vercel.app",
+      "https://web-liart-two-a.vercel.app.evil.com",
+      "http://web-liart-two.vercel.app",
+      "https://localhost:8080",
+    ]) {
+      expect(originAllowed(bad, allowed), bad).toBe(false);
+    }
   });
 });
 

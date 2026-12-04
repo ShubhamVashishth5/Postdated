@@ -1,5 +1,7 @@
 import {
   FILE_EXTENSION,
+  drandTimelock,
+  fetchLock,
   inspect,
   isPostdatedError,
   open,
@@ -7,9 +9,10 @@ import {
   streamToBlob,
   type FileMeta,
   type Header,
+  type Timelock,
 } from "@postdated/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TRUSTED_API_ORIGINS } from "../lib/config";
+import { IS_TOUCH, TRUSTED_API_ORIGINS } from "../lib/config";
 import { describeError } from "../lib/errors";
 import { formatBytes, formatCountdown, formatWhen } from "../lib/format";
 import { isNative } from "../lib/native";
@@ -21,7 +24,7 @@ type State =
   | { kind: "empty" }
   | { kind: "ready" }
   | { kind: "waiting"; until: number }
-  | { kind: "opening" }
+  | { kind: "opening"; step: string }
   | { kind: "opened"; blob: Blob; meta: FileMeta }
   | { kind: "error"; message: string; retry: boolean };
 
@@ -57,9 +60,28 @@ export function OpenView({ initialFile }: { initialFile: File | null }) {
   }, [file]);
 
   const attempt = useCallback(async (target: File) => {
-    setState({ kind: "opening" });
+    const step = (text: string) => current.current === target && setState({ kind: "opening", step: text });
+    step("Checking the time with drand…");
+    // Wrap the network steps so the button can say what's happening.
+    const drand = drandTimelock();
+    const timelock: Timelock = {
+      encrypt: drand.encrypt,
+      decrypt: async (ciphertext) => {
+        step("Checking the time with drand…");
+        const key = await drand.decrypt(ciphertext);
+        step("Decrypting…");
+        return key;
+      },
+    };
     try {
-      const opened = await open(target, { allowedApiOrigins: TRUSTED_API_ORIGINS });
+      const opened = await open(target, {
+        allowedApiOrigins: TRUSTED_API_ORIGINS,
+        timelock,
+        fetchWrappedKey: async (h) => {
+          step("Getting the key from our server…");
+          return (await fetchLock(h.api, h.lockId)).wrappedKey;
+        },
+      });
       const blob = await streamToBlob(opened.stream, opened.meta.type);
       if (current.current === target) setState({ kind: "opened", blob, meta: opened.meta });
     } catch (e) {
@@ -101,7 +123,7 @@ export function OpenView({ initialFile }: { initialFile: File | null }) {
           </span>
           <h2>Opened</h2>
           <p className="file-name">{name}</p>
-          <p className="meta">{formatBytes(state.meta.size)}</p>
+          <p className="meta">{formatBytes(state.meta.size)} · decrypted on this device</p>
         </div>
         <div className="buttons">
           <button
@@ -132,10 +154,16 @@ export function OpenView({ initialFile }: { initialFile: File | null }) {
           file={file}
           onFile={setFile}
           placeholder="Choose a .postdated file"
-          hint={isNative ? "or open one with Postdated" : "or drop it here"}
+          hint={isNative ? "or open one with Postdated" : IS_TOUCH ? "" : "or drop it here"}
           accept={isNative ? undefined : FILE_EXTENSION}
         />
       </div>
+
+      {!file && (
+        <p className="explain">
+          Got a .postdated file? Open it here. If it's not time yet, you'll see a countdown and it opens by itself.
+        </p>
+      )}
 
       {header && (
         <div className="rows panel">
@@ -161,12 +189,13 @@ export function OpenView({ initialFile }: { initialFile: File | null }) {
         <div className="countdown" aria-live="polite">
           <span className="clock">{formatCountdown(state.until - now)}</span>
           <span className="hint">until it opens</span>
+          <span className="explain countdown-note">Keep this screen open and it will unlock by itself.</span>
         </div>
       )}
 
       {(state.kind === "ready" || state.kind === "opening") && file && (
         <button type="button" className="primary" disabled={state.kind === "opening"} onClick={() => attempt(file)}>
-          {state.kind === "opening" ? "Opening…" : "Open"}
+          {state.kind === "opening" ? state.step : "Open"}
         </button>
       )}
     </div>

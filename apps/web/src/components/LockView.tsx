@@ -1,6 +1,6 @@
 import { FILE_EXTENSION, LIMITS, MIME_TYPE, createLock, seal, streamToBlob, type Header } from "@postdated/core";
 import { useEffect, useState, type FormEvent } from "react";
-import { API_URL, MAX_FILE_BYTES, TURNSTILE_SITE_KEY } from "../lib/config";
+import { API_URL, IS_TOUCH, MAX_FILE_BYTES, TURNSTILE_SITE_KEY } from "../lib/config";
 import { describeError } from "../lib/errors";
 import { defaultUnlock, formatBytes, formatWhen, fromLocalInput, toLocalInput } from "../lib/format";
 import { addMyLock, loadMyLocks } from "../lib/myLocks";
@@ -16,7 +16,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 type State =
   | { kind: "form" }
-  | { kind: "working" }
+  | { kind: "working"; step: string }
   | { kind: "done"; blob: Blob; fileName: string; header: Header };
 
 interface Props {
@@ -73,7 +73,7 @@ export function LockView({ initialFile, onOpenInstead }: Props) {
     e.preventDefault();
     if (!file || problem !== null) return;
     setError(null);
-    setState({ kind: "working" });
+    setState({ kind: "working", step: "Locking the key to the date…" });
     try {
       const sealed = expires
         ? await seal({
@@ -82,12 +82,13 @@ export function LockView({ initialFile, onOpenInstead }: Props) {
             name: file.name,
             unlockAt,
             expiresAt,
-            register: async (req) => ({
-              api: API_URL,
-              ...(await createLock(API_URL, { ...req, turnstileToken: turnstileToken ?? undefined })),
-            }),
+            register: async (req) => {
+              setState({ kind: "working", step: "Saving the key on our server…" });
+              return { api: API_URL, ...(await createLock(API_URL, { ...req, turnstileToken: turnstileToken ?? undefined })) };
+            },
           })
         : await seal({ mode: "embedded", file, name: file.name, unlockAt });
+      setState({ kind: "working", step: "Encrypting…" });
       const blob = await streamToBlob(sealed.stream, MIME_TYPE);
 
       if (sealed.header.mode === "server" && sealed.deleteToken) {
@@ -133,6 +134,10 @@ export function LockView({ initialFile, onOpenInstead }: Props) {
           </span>
           <h2>Locked</h2>
           <p className="file-name">{fileName}</p>
+          <p className="explain">
+            Send it however you like. Nobody can read it before it opens
+            {header.mode === "server" ? ", and once it expires we delete the key." : "."}
+          </p>
         </div>
 
         <div className="rows panel">
@@ -189,7 +194,7 @@ export function LockView({ initialFile, onOpenInstead }: Props) {
           file={file}
           onFile={chooseFile}
           placeholder="Choose a file"
-          hint={isNative ? "or share one from another app" : "or drop it here"}
+          hint={isNative ? "or share one from another app" : IS_TOUCH ? "" : "or drop it here"}
         />
       </div>
 
@@ -221,13 +226,26 @@ export function LockView({ initialFile, onOpenInstead }: Props) {
         </div>
       </div>
 
+      {problem === null || problem === "" ? (
+        <p className="explain">{describeChoice(unlockAt, expires ? expiresAt : null)}</p>
+      ) : null}
+
       {needsTurnstile && <Turnstile key={turnstileKey} siteKey={TURNSTILE_SITE_KEY!} onToken={setTurnstileToken} />}
       {error && <p className="error">{error}</p>}
       {problem && !working && <p className="hint">{problem}</p>}
 
       <button type="submit" className="primary" disabled={working || problem !== null}>
-        {working ? "Locking…" : "Lock"}
+        {state.kind === "working" ? state.step : "Lock"}
       </button>
     </form>
   );
+}
+
+/** One plain sentence about what the chosen settings mean. */
+function describeChoice(unlockAt: number, expiresAt: number | null): string {
+  if (Number.isNaN(unlockAt)) return "";
+  const opens = `Nobody can open it before ${formatWhen(unlockAt)}, not even us.`;
+  if (expiresAt === null) return `${opens} The key travels inside the file, so nothing is kept on our server.`;
+  if (Number.isNaN(expiresAt)) return opens;
+  return `${opens} Our server keeps the key until ${formatWhen(expiresAt)}, then deletes it.`;
 }

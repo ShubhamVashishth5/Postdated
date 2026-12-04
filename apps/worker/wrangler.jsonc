@@ -1,29 +1,40 @@
 {
-  "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "postdated-api",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-11-01",
-  "observability": { "enabled": true },
-
-  // Create with: npx wrangler d1 create postdated  (then paste the id here)
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "postdated",
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
-    }
-  ],
-
-  // Expired keys are also refused on read, so this only keeps the table small.
-  "triggers": { "crons": ["*/15 * * * *"] },
-
-  // 10 new locks per minute per IP.
-  "ratelimits": [
-    { "name": "CREATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
-  ],
-
-  "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:5173,https://localhost,capacitor://localhost"
-  }
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "postdated-api",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-01",
+	"observability": {
+		"enabled": true
+	},
+	// Create with: npx wrangler d1 create postdated  (then paste the id here)
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "postdated",
+			"database_id": "8ba8f30b-1b37-4b1b-8797-c92dd5a91ea3",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Expired keys are also refused on read, so this only keeps the table small.
+	"triggers": {
+		"crons": [
+			"*/15 * * * *"
+		]
+	},
+	// 10 new locks per minute per IP.
+	"ratelimits": [
+		{
+			"name": "CREATE_LIMITER",
+			"namespace_id": "1001",
+			"simple": {
+				"limit": 10,
+				"period": 60
+			}
+		}
+	],
+	// Who may create and cancel locks from a browser. "*" matches part of one hostname
+	// label, so the second entry covers every Vercel deployment URL of the project.
+	"vars": {
+		"ALLOWED_ORIGINS": "https://web-liart-two.vercel.app,https://web-liart-two*.vercel.app,https://localhost,capacitor://localhost,http://localhost:5173"
+	}
 }

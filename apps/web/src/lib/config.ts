@@ -19,3 +19,6 @@ export const TURNSTILE_SITE_KEY: string | undefined = env.VITE_TURNSTILE_SITE_KE
 
 /** Files are held in memory while locking and opening; keep well under device limits. */
 export const MAX_FILE_BYTES = 2 * 1024 ** 3;
+
+/** Phones and tablets: no drag and drop, so don't suggest it. */
+export const IS_TOUCH: boolean = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
